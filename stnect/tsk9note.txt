@@ -1,0 +1,273 @@
+Here is the complete guide and file structure for **Task 9: Full Stack Python Project (Flask/Django)**.
+
+Since you are running your development environment in Sublime Text, **Django** is the ideal framework because of its robust built-in features (authentication, admin panel, SQLite database, and form handling).
+
+Here is how to set up, structure, and run your full-stack notes and task manager application step by step.
+
+---
+
+### **Project Structure Overview**
+
+Create a project folder (e.g., `synent_taskmanager`) containing the following file tree:
+
+```text
+synent_taskmanager/
+│
+├── manage.py
+├── synent_taskmanager/
+│   ├── __init__.py
+│   ├── settings.py
+│   ├── urls.py
+│   └── wsgi.py
+│
+└── notes/
+    ├── __init__.py
+    ├── admin.py
+    ├── apps.py
+    ├── models.py
+    ├── forms.py
+    ├── views.py
+    ├── urls.py
+    └── templates/
+        └── notes/
+            ├── dashboard.html
+            ├── login.html
+            └── register.html
+
+```
+
+---
+
+### **Step 1: Initialize Django Project & App**
+
+Open your terminal and run:
+
+```bash
+pip install django
+django-admin startproject synent_taskmanager
+cd synent_taskmanager
+python manage.py startapp notes
+
+```
+
+---
+
+### **Step 2: Configure Settings (`synent_taskmanager/settings.py`)**
+
+Add your `notes` app to `INSTALLED_APPS` and define your login redirection rules at the bottom of the file:
+
+```python
+INSTALLED_APPS = [
+    # ... default django apps ...
+    'notes',
+]
+
+# Authentication Redirections
+LOGIN_URL = 'login'
+LOGIN_REDIRECT_URL = 'dashboard'
+LOGOUT_REDIRECT_URL = 'login'
+
+```
+
+---
+
+### **Step 3: Define the Database Model (`notes/models.py`)**
+
+Create a Note model tied to Django's built-in user authentication:
+
+```python
+from django.db import models
+from django.contrib.auth.models import User
+
+class Note(models.Model):
+    user = models.ForeignKey(User, on_delete=models.CASCADE)
+    title = models.CharField(max_length=200)
+    content = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return self.title
+
+```
+
+Run your database migrations:
+
+```bash
+python manage.py makemigrations
+python manage.py migrate
+
+```
+
+---
+
+### **Step 4: Create Forms & Views (`notes/forms.py` & `notes/views.py`)**
+
+Create `notes/forms.py`:
+
+```python
+from django import forms
+from django.contrib.auth.models import User
+from .models import Note
+
+class UserRegistrationForm(forms.ModelForm):
+    password = forms.CharField(widget=forms.PasswordInput)
+
+    class Meta:
+        model = User
+        fields = ['username', 'email', 'password']
+
+class NoteForm(forms.ModelForm):
+    class Meta:
+        model = Note
+        fields = ['title', 'content']
+        widgets = {
+            'title': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Note title...'}),
+            'content': forms.Textarea(attrs={'class': 'form-control', 'placeholder': 'Write your note here...', 'rows': 4}),
+        }
+
+```
+
+Create `notes/views.py`:
+
+```python
+from django.shortcuts import render, redirect, get_object_or_404
+from django.contrib.auth.decorators import login_required
+from django.contrib.auth import login
+from .models import Note
+from .forms import UserRegistrationForm, NoteForm
+
+def register(request):
+    if request.method == 'POST':
+        form = UserRegistrationForm(request.POST)
+        if form.is_valid():
+            user = form.save(commit=False)
+            user.set_password(form.cleaned_data['password'])
+            user.save()
+            login(request, user)
+            return redirect('dashboard')
+    else:
+        form = UserRegistrationForm()
+    return render(request, 'notes/register.html', {'form': form})
+
+@login_required
+def dashboard(request):
+    notes = Note.objects.filter(user=request.user).order_by('-created_at')
+    if request.method == 'POST':
+        form = NoteForm(request.POST)
+        if form.is_valid():
+            note = form.save(commit=False)
+            note.user = request.user
+            note.save()
+            return redirect('dashboard')
+    else:
+        form = NoteForm()
+    return render(request, 'notes/dashboard.html', {'notes': notes, 'form': form})
+
+@login_required
+def delete_note(request, pk):
+    note = get_object_or_404(Note, pk=pk, user=request.user)
+    note.delete()
+    return redirect('dashboard')
+
+```
+
+---
+
+### **Step 5: Setup URL Routing**
+
+Create `notes/urls.py`:
+
+```python
+from django.urls import path
+from django.contrib.auth import views as auth_views
+from . import views
+
+urlpatterns = [
+    path('', views.dashboard, name='dashboard'),
+    path('register/', views.register, name='register'),
+    path('login/', auth_views.LoginView.as_view(template_name='notes/login.html'), name='login'),
+    path('logout/', auth_views.LogoutView.as_view(), name='logout'),
+    path('delete/<int:pk>/', views.delete_note, name='delete_note'),
+]
+
+```
+
+And include `notes.urls` in your main `synent_taskmanager/urls.py`.
+
+---
+
+### **Step 6: Build Templates**
+
+Create your HTML templates inside `notes/templates/notes/`. For example, `dashboard.html`:
+
+```html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Synent Task Manager - Dashboard</title>
+    <style>
+        body { font-family: Arial, sans-serif; background: #f4f7f6; margin: 0; padding: 20px; }
+        .container { max-width: 800px; margin: auto; background: white; padding: 30px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+        .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #eee; padding-bottom: 10px; }
+        .note-card { background: #fafafa; border-left: 4px solid #007bff; padding: 15px; margin-top: 15px; border-radius: 4px; }
+        input, textarea { width: 100%; padding: 10px; margin: 8px 0; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box; }
+        button { background: #007bff; color: white; border: none; padding: 10px 15px; border-radius: 4px; cursor: pointer; }
+        button:hover { background: #0056b3; }
+        .delete-btn { background: #dc3545; }
+        .delete-btn:hover { background: #c82333; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h2>Welcome, {{ request.user.username }}!</h2>
+            <form action="{% url 'logout' %}" method="post" style="margin:0;">
+                {% csrf_token %}
+                <button type="submit" class="delete-btn">Logout</button>
+            </form>
+        </div>
+
+        <h3>Add a New Note</h3>
+        <form method="post">
+            {% csrf_token %}
+            {{ form.as_p }}
+            <button type="submit">Save Note</button>
+        </form>
+
+        <h3 style="margin-top: 40px;">Your Notes</h3>
+        {% if notes %}
+            {% for note in notes %}
+                <div class="note-card">
+                    <h4>{{ note.title }}</h4>
+                    <p>{{ note.content }}</p>
+                    <small>Created on: {{ note.created_at|date:"M d, Y H:i" }}</small>
+                    <form action="{% url 'delete_note' note.id %}" method="post" style="margin-top: 10px;">
+                        {% csrf_token %}
+                        <button type="submit" class="delete-btn" style="padding: 5px 10px; font-size: 12px;">Delete</button>
+                    </form>
+                </div>
+            {% endfor %}
+        {% else %}
+            <p>No notes yet. Create your first note above!</p>
+        {% endif %}
+    </div>
+</body>
+</html>
+
+```
+
+*(Similarly, create minimal `login.html` and `register.html` using `{{ form.as_p }}` inside a form block).*
+
+---
+
+### **Step 7: Run Your App**
+
+In your terminal, start the development server:
+
+```bash
+python manage.py runserver
+
+```
+
+Navigate to `[http://127.0.0.1:8000/](http://127.0.0.1:8000/)` in your browser to test registration, login, and full CRUD note management!
